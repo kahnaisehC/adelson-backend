@@ -48,7 +48,7 @@ fi
 
 echo "Waiting for PostgreSQL..."
 for _ in {1..30}; do
-	if "${RUNTIME}" exec "${CONTAINER_NAME}" pg_isready -U "${DB_USER}" -d "${DB_NAME}" >/dev/null 2>&1; then
+	if "${RUNTIME}" exec "${CONTAINER_NAME}" pg_isready -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" >/dev/null 2>&1; then
 		echo "PostgreSQL is ready."
 		echo "DATABASE_URL=postgres://${DB_USER}:${DB_PASSWORD}@localhost:${DB_PORT}/${DB_NAME}?sslmode=disable"
 		exit 0
