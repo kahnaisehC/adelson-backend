@@ -99,10 +99,14 @@ Adoptar **Telegram Bot API** como canal de mensajería del chatbot:
 ## Migración / Impacto
 
 - **Sin cambio de esquema** para la ingesta y persistencia de mensajes.
-- **Pendiente**: agregar `'Telegram'` a `canal_origen_enum`
-  (`ALTER TYPE ... ADD VALUE 'Telegram'`). `database/seed.sql` se mantiene sin
-  cambios: su fila demo con `canal_origen = 'WhatsApp'` se conserva como dato
-  histórico de desarrollo.
+- **Migración disponible**: `database/migrations/003_telegram_canal.sql` agrega
+  `'Telegram'` a `canal_origen_enum` mediante
+  `ALTER TYPE ... ADD VALUE IF NOT EXISTS 'Telegram'`; debe ejecutarse suelta en
+  bases existentes (no dentro de una transacción más amplia). `database/setup.sql`
+  ya incluye el valor para instalaciones nuevas. La migración está disponible,
+  pero no se afirma que haya sido aplicada a una base existente.
+  `database/seed.sql` se mantiene sin cambios: su fila demo con
+  `canal_origen = 'WhatsApp'` se conserva como dato histórico de desarrollo.
 - **Configuración**: nuevas variables `TELEGRAM_TOKEN` y `TELEGRAM_WEBHOOK_SECRET`
   (`.env`, `render.yaml`); `WHATSAPP_APP_SECRET` queda como variable legada.
 - **Documentación**: actualizados los documentos del proyecto, el contrato de API,

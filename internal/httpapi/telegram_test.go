@@ -130,7 +130,7 @@ func TestTelegramReply(t *testing.T) {
 		gotChatID = payload["chat_id"]
 		gotText = payload["text"]
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":99}}`))
 	}))
 	defer ts.Close()
 
@@ -140,8 +140,12 @@ func TestTelegramReply(t *testing.T) {
 		client:   &http.Client{Timeout: 10 * time.Second},
 		log:      slog.Default(),
 	}
-	if err := p.Reply("424242", "hola de vuelta"); err != nil {
+	messageID, err := p.Reply("424242", "hola de vuelta")
+	if err != nil {
 		t.Fatalf("unexpected reply error: %v", err)
+	}
+	if messageID != "99" {
+		t.Errorf("expected message id 99, got %q", messageID)
 	}
 	if !strings.HasSuffix(gotPath, "/bottg-token/sendMessage") {
 		t.Errorf("expected path /bottg-token/sendMessage, got %q", gotPath)
@@ -165,7 +169,7 @@ func TestTelegramReply(t *testing.T) {
 		client:   &http.Client{Timeout: 10 * time.Second},
 		log:      slog.Default(),
 	}
-	if err := p2.Reply("1", "text"); err == nil {
+	if _, err := p2.Reply("1", "text"); err == nil {
 		t.Error("expected error when telegram returns ok=false")
 	}
 
@@ -181,8 +185,45 @@ func TestTelegramReply(t *testing.T) {
 		client:   &http.Client{Timeout: 10 * time.Second},
 		log:      slog.Default(),
 	}
-	if err := p3.Reply("1", "text"); err == nil {
+	if _, err := p3.Reply("1", "text"); err == nil {
 		t.Error("expected error when telegram returns HTTP 500")
+	}
+}
+
+func TestTelegramTyping(t *testing.T) {
+	var gotPath string
+	var gotPayload map[string]string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotPayload)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer ts.Close()
+
+	p := &telegramProvider{
+		botToken: "tg-token",
+		baseURL:  ts.URL,
+		client:   &http.Client{Timeout: 10 * time.Second},
+		log:      slog.Default(),
+	}
+	if err := p.Typing("424242"); err != nil {
+		t.Fatalf("unexpected typing error: %v", err)
+	}
+	if !strings.HasSuffix(gotPath, "/bottg-token/sendChatAction") {
+		t.Errorf("expected path /bottg-token/sendChatAction, got %q", gotPath)
+	}
+	if gotPayload["chat_id"] != "424242" {
+		t.Errorf("expected chat_id 424242, got %q", gotPayload["chat_id"])
+	}
+	if gotPayload["action"] != "typing" {
+		t.Errorf("expected action typing, got %q", gotPayload["action"])
+	}
+
+	unconfigured := &telegramProvider{baseURL: ts.URL, client: p.client, log: p.log}
+	if err := unconfigured.Typing("1"); err == nil {
+		t.Error("expected error when telegram provider has no bot token")
 	}
 }
 

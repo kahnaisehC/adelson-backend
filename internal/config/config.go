@@ -32,6 +32,11 @@ type Config struct {
 	R2MaxUpload           int64
 	GeocoderContact       string
 	GeocoderTimeout       time.Duration
+	AIProvider            string
+	GeminiAPIKey          string
+	AIModel               string
+	AITimeout             time.Duration
+	AIMaxHistory          int
 }
 
 func Load() (Config, error) {
@@ -62,6 +67,11 @@ func Load() (Config, error) {
 		R2MaxUpload:           envInt64("R2_MAX_UPLOAD_BYTES", 8<<20),
 		GeocoderContact:       valueOrDefault("GEOCODER_CONTACT", "contacto@adelsoninmobiliaria.com.ar"),
 		GeocoderTimeout:       time.Duration(envInt64("GEOCODER_TIMEOUT_SECONDS", 5)) * time.Second,
+		AIProvider:            valueOrDefault("AI_PROVIDER", "echo"),
+		GeminiAPIKey:          os.Getenv("GEMINI_API_KEY"),
+		AIModel:               valueOrDefault("AI_MODEL", "gemini-2.5-flash"),
+		AITimeout:             time.Duration(envInt64("AI_TIMEOUT_SECONDS", 10)) * time.Second,
+		AIMaxHistory:          int(envInt64("AI_MAX_HISTORY", 12)),
 	}
 
 	cfg.CookieSecure = true
