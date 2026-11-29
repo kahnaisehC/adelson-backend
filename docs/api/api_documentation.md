@@ -158,6 +158,8 @@ La API conserva los valores del esquema para evitar traducciones ambiguas.
 | `estado` | `Disponible`, `Reservado`, `Vendido`, `Alquilado`, `Oculto` |
 | `moneda` | `Pesos`, `Dólares` |
 
+Los filtros de `GET /api/v1/inmuebles` aceptan además los slugs del sitio público (`venta`, `alquiler`, `temporario`, `casa`, `departamento`, `terreno`, `local`, `galpon`, `campo`) y son case-insensitive. La API los normaliza a los valores del enumerado; cualquier otro valor responde `422 VALIDATION_ERROR` en lugar de `500`.
+
 ## 4. Autenticación y usuarios
 
 ### Endpoints

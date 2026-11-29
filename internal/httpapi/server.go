@@ -1066,12 +1066,72 @@ func (p preferenceRequest) toStore() store.PreferenceInput {
 	return store.PreferenceInput{MinPrice: p.MinPrice, MaxPrice: p.MaxPrice, Currency: p.Currency, Operation: p.Operation, PropertyType: p.PropertyType, MinBedrooms: p.MinBedrooms, PreferredArea: p.PreferredArea}
 }
 
+var (
+	propertyOperations  = []string{"Venta", "Alquiler", "Alquiler Temporario"}
+	propertyTypes       = []string{"Casa", "Departamento", "Terreno", "Local Comercial", "Galpón", "Campo"}
+	propertyStatuses    = []string{"Disponible", "Reservado", "Vendido", "Alquilado", "Oculto"}
+	propertyCurrencies  = []string{"Pesos", "Dólares"}
+	propertyEnumAliases = map[string]string{
+		// Slugs usados por el sitio público (src/data/propiedades.js).
+		"venta":               "Venta",
+		"alquiler":            "Alquiler",
+		"temporario":          "Alquiler Temporario",
+		"alquiler-temporario": "Alquiler Temporario",
+		"alquiler_temporario": "Alquiler Temporario",
+		"casa":                "Casa",
+		"departamento":        "Departamento",
+		"terreno":             "Terreno",
+		"local":               "Local Comercial",
+		"local-comercial":     "Local Comercial",
+		"galpon":              "Galpón",
+		"campo":               "Campo",
+		"dolares":             "Dólares",
+		"usd":                 "Dólares",
+		"peso":                "Pesos",
+		"ars":                 "Pesos",
+	}
+)
+
+// normalizeFilterEnum accepts canonical enum labels from the API contract plus
+// the short slugs used by the public site. Unknown values are rejected here so
+// PostgreSQL never sees an invalid enum literal (which used to return a 500).
+func normalizeFilterEnum(param, value string, allowed []string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	trimmed := strings.TrimSpace(value)
+	if canonical, ok := propertyEnumAliases[strings.ToLower(trimmed)]; ok {
+		return canonical, nil
+	}
+	for _, candidate := range allowed {
+		if strings.EqualFold(candidate, trimmed) {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("%s inválido: %s", param, value)
+}
+
 func propertyFilter(r *http.Request) (store.PropertyFilter, error) {
 	q := r.URL.Query()
-	f := store.PropertyFilter{Operation: q.Get("tipoOperacion"), PropertyType: q.Get("tipoInmueble"), Status: q.Get("estado"), Currency: q.Get("moneda"), City: q.Get("ciudad"), Neighborhood: q.Get("barrio"), Query: q.Get("q"), AgentID: q.Get("agenteId")}
+	operation, err := normalizeFilterEnum("tipoOperacion", q.Get("tipoOperacion"), propertyOperations)
+	if err != nil {
+		return store.PropertyFilter{}, err
+	}
+	propertyType, err := normalizeFilterEnum("tipoInmueble", q.Get("tipoInmueble"), propertyTypes)
+	if err != nil {
+		return store.PropertyFilter{}, err
+	}
+	status, err := normalizeFilterEnum("estado", q.Get("estado"), propertyStatuses)
+	if err != nil {
+		return store.PropertyFilter{}, err
+	}
+	currency, err := normalizeFilterEnum("moneda", q.Get("moneda"), propertyCurrencies)
+	if err != nil {
+		return store.PropertyFilter{}, err
+	}
+	f := store.PropertyFilter{Operation: operation, PropertyType: propertyType, Status: status, Currency: currency, City: q.Get("ciudad"), Neighborhood: q.Get("barrio"), Query: q.Get("q"), AgentID: q.Get("agenteId")}
 	f.Page, f.PageSize = pageParams(r)
 	f.IncludeDeleted = q.Get("incluirEliminados") == "true"
-	var err error
 	f.MinPrice, err = optionalFloat(q.Get("precioMin"))
 	if err != nil {
 		return f, err

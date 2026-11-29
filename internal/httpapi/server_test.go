@@ -151,3 +151,29 @@ func TestGeneratedDNIHasExpectedFormat(t *testing.T) {
 		t.Fatal("expected generated DNIs to differ")
 	}
 }
+
+func TestPropertyFilterNormalizesEnumAliases(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/inmuebles?tipoOperacion=temporario&tipoInmueble=departamento&estado=disponible&moneda=usd", nil)
+
+	f, err := propertyFilter(request)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if f.Operation != "Alquiler Temporario" || f.PropertyType != "Departamento" || f.Status != "Disponible" || f.Currency != "Dólares" {
+		t.Fatalf("unexpected filter: %+v", f)
+	}
+}
+
+func TestPropertyFilterRejectsInvalidEnum(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/inmuebles?tipoInmueble=castillo", nil)
+	response := httptest.NewRecorder()
+
+	testServer().ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422, got %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "VALIDATION_ERROR") {
+		t.Fatalf("expected VALIDATION_ERROR, got %s", response.Body.String())
+	}
+}
