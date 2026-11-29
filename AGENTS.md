@@ -30,7 +30,7 @@ Go 1.26 is required (`go.mod`); toolchain in use is 1.26.5.
 ## Config / DB
 
 - `config.Load()` reads `.env`; exported env vars win. `JWT_SECRET` is required. `COOKIE_SECURE` defaults to `true` (set `false` for local HTTP). `ADDR` or `PORT` selects listen addr.
-- Local DB: `./scripts/setup-db.sh` (picks podman then docker, creates persistent volume).
+- Local DB: `./scripts/setup-db.sh` (picks podman then docker, creates persistent volume). `./scripts/reset-db.sh` (Podman only) destroys the local container + volume, recreates the DB, applies migrations and seeds — destructive, local only.
   Gotcha: `database/setup.sql` is mounted into `docker-entrypoint-initdb.d`, so it runs **only on first volume creation**. After schema edits, apply manually: `psql "$DATABASE_URL" -f database/setup.sql`; for existing DBs apply `database/migrations/*.sql` in order.
 - Dev seed data: `./scripts/seed-db.sh` applies `database/seed.sql`. It merges the public-site catalog (demo agent + 8 properties + images) with dev CRM users: `Administrador` `admin@adelson.example` / `Admin12345`, `Agente` `carlos@adelson.example` / `Agente12345`, 3 clients, 5 extra properties, preferences, inquiries and chat sessions. Passwords are real bcrypt hashes, so login works. It is **idempotent** (`ON CONFLICT DO NOTHING`); a commented `TRUNCATE` block at the top enables a clean reset.
 - First real admin: `ADMIN_EMAIL=... ADMIN_PASSWORD=... go run ./cmd/create-admin -nombre ... -apellido ...`. Don't re-run `database/neon_production_sync.sql` after creating the real admin (it rotates the demo password).

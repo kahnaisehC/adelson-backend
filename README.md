@@ -31,6 +31,12 @@ Si no tienes PostgreSQL instalado, el script usa Podman o Docker para crear una 
 
 El esquema se aplica automáticamente la primera vez que se crea el volumen.
 
+Para reconstruir la base local desde cero (borra el contenedor y el volumen, aplica las migraciones y carga el seed; **destructivo**):
+
+```bash
+./scripts/reset-db.sh
+```
+
 Para bases existentes, aplicar las migraciones pendientes en orden:
 
 ```bash
