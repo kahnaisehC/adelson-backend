@@ -11,17 +11,23 @@ import (
 )
 
 type fakeFinder struct {
-	filter     store.PropertyFilter
-	properties []store.Property
-	err        error
-	calls      int
+	filter        store.PropertyFilter
+	filters       []store.PropertyFilter
+	properties    []store.Property
+	matchLocation string
+	err           error
+	calls         int
 }
 
 func (f *fakeFinder) ListProperties(_ context.Context, filter store.PropertyFilter) ([]store.Property, int, error) {
 	f.calls++
 	f.filter = filter
+	f.filters = append(f.filters, filter)
 	if f.err != nil {
 		return nil, 0, f.err
+	}
+	if f.matchLocation != "" && filter.Location != f.matchLocation {
+		return nil, 0, nil
 	}
 	return f.properties, len(f.properties), nil
 }
@@ -131,7 +137,7 @@ func TestSearchPropertiesToolRequiresCurrencyAndUsesFilterAndRanking(t *testing.
 	if filter.PageSize != 20 {
 		t.Fatalf("unexpected pageSize: %d", filter.PageSize)
 	}
-	if filter.Operation != "Alquiler" || filter.PropertyType != "Departamento" || filter.City != "Centro" {
+	if filter.Operation != "Alquiler" || filter.PropertyType != "Departamento" || filter.Location != "Centro" || filter.City != "" {
 		t.Fatalf("unexpected criteria filter: %+v", filter)
 	}
 	if filter.Currency != "Dólares" || filter.MaxPrice == nil || *filter.MaxPrice != 800 {
@@ -150,6 +156,10 @@ func TestSearchPropertiesToolRequiresCurrencyAndUsesFilterAndRanking(t *testing.
 			t.Fatalf("ranking mismatch at %d: got %s, want %s", i, out.Recomendados[i], want[i].ID)
 		}
 	}
+	if result["sinResultados"] != false {
+		t.Fatalf("expected sinResultados=false, got %v", result["sinResultados"])
+	}
+
 	summaries, ok := result["output"].([]map[string]any)
 	if !ok || len(summaries) != 5 {
 		t.Fatalf("unexpected tool result: %#v", result["output"])
@@ -262,5 +272,62 @@ func TestRequestHumanToolSetsFlag(t *testing.T) {
 	}
 	if tc.forcedText == "" {
 		t.Fatal("expected a handoff message")
+	}
+}
+
+func TestSearchPropertiesToolFallbackOnZone(t *testing.T) {
+	finder := &fakeFinder{
+		matchLocation: "Resistencia",
+		properties: []store.Property{
+			toolFixtureProperty("p-1", "Centro", 2, 500),
+		},
+	}
+	out := &ResponderOutput{}
+	tc := newToolContext(ResponderInput{}, out, finder, nil)
+	tc.now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+
+	args := json.RawMessage(`{"operacion":"alquiler","tipoInmueble":"departamento","dormitoriosMin":2,"precioMax":800,"moneda":"usd","zona":"Resistencia Chaco"}`)
+	result, err := executeTool(context.Background(), tc, toolSearchProperties, args)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if finder.calls < 2 {
+		t.Fatalf("expected fallback calls, got %d", finder.calls)
+	}
+	if finder.filters[0].Location != "Resistencia Chaco" {
+		t.Fatalf("first call should use full zone, got %q", finder.filters[0].Location)
+	}
+	if finder.filters[1].Location != "Resistencia" {
+		t.Fatalf("second call should use token, got %q", finder.filters[1].Location)
+	}
+	if finder.filter.City != "" {
+		t.Fatalf("filter should use Location, not City: %+v", finder.filter)
+	}
+	if result["sinResultados"] != false {
+		t.Fatalf("expected sinResultados=false, got %v", result["sinResultados"])
+	}
+	if len(result["ids"].([]string)) != 1 {
+		t.Fatalf("expected one result, got %v", result["ids"])
+	}
+}
+
+func TestSearchPropertiesToolReportsNoResults(t *testing.T) {
+	finder := &fakeFinder{}
+	out := &ResponderOutput{}
+	tc := newToolContext(ResponderInput{}, out, finder, nil)
+	tc.now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+
+	args := json.RawMessage(`{"operacion":"alquiler","tipoInmueble":"departamento","dormitoriosMin":2,"precioMax":800,"moneda":"usd","zona":"Resistencia Chaco"}`)
+	result, err := executeTool(context.Background(), tc, toolSearchProperties, args)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if result["sinResultados"] != true {
+		t.Fatalf("expected sinResultados=true, got %v", result["sinResultados"])
+	}
+	if len(result["ids"].([]string)) != 0 {
+		t.Fatalf("expected no results, got %v", result["ids"])
 	}
 }

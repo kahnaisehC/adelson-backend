@@ -169,7 +169,7 @@ func (s *Server) handleChatWebhook(provider ChatProvider, w http.ResponseWriter,
 			s.log.Debug("could not read conversation criteria", "error", err.Error(), "session_id", session.ID)
 		}
 		var prefs []store.Preference
-		if criteria == (adelai.Criteria{}) {
+		if criteria.IsEmpty() {
 			prefs, err = s.store.ListPreferences(ctx, client.ID)
 			if err != nil {
 				s.log.Debug("could not list preferences for criteria", "error", err.Error(), "client_id", client.ID)

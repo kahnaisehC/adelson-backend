@@ -219,7 +219,12 @@ func functionDeclarations() []*genai.FunctionDeclaration {
 			},
 			"zona": {
 				Type:        genai.TypeString,
-				Description: "Barrio o ciudad preferida, tal como la dijo el usuario.",
+				Description: "Ciudad o barrio preferido. Indicá sólo la ciudad (o el barrio); no agregues la provincia.",
+			},
+			"clear": {
+				Type:        genai.TypeArray,
+				Items:       &genai.Schema{Type: genai.TypeString, Enum: []string{"operacion", "tipoInmueble", "dormitoriosMin", "precioMax", "moneda", "zona", "todos"}},
+				Description: "Campos a limpiar cuando el usuario dice 'cualquier zona/tipo/presupuesto', 'sin límite' o 'mostrame todo'. Usá 'todos' para limpiar todo.",
 			},
 		},
 	}

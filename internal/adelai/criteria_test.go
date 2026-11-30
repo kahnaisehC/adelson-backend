@@ -82,7 +82,7 @@ func TestLatestCriteriaTruncatedOrInvalidHistory(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != (Criteria{}) {
+			if !got.IsEmpty() {
 				t.Fatalf("expected zero criteria, got %+v", got)
 			}
 		})
@@ -283,7 +283,7 @@ func TestSeedCriteriaFromPreferencesUsesNewestPreference(t *testing.T) {
 	if got.DormitoriosMin == nil || *got.DormitoriosMin != 3 {
 		t.Fatalf("unexpected dormitoriosMin: %v", got.DormitoriosMin)
 	}
-	if got := SeedCriteriaFromPreferences(nil); got != (Criteria{}) {
+	if got := SeedCriteriaFromPreferences(nil); !got.IsEmpty() {
 		t.Fatalf("expected zero criteria for no preferences, got %+v", got)
 	}
 
@@ -381,12 +381,85 @@ func TestNormalizeCriteria(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected error for %+v", invalid)
 		}
-		if got != (Criteria{}) {
+		if !got.IsEmpty() {
 			t.Fatalf("expected zero criteria on error, got %+v", got)
 		}
 	}
 
-	if got, err := NormalizeCriteria(Criteria{}); err != nil || got != (Criteria{}) {
+	if got, err := NormalizeCriteria(Criteria{}); err != nil || !got.IsEmpty() {
 		t.Fatalf("empty criteria should be valid: %+v, %v", got, err)
+	}
+}
+
+func TestMergeCriteriaWithClear(t *testing.T) {
+	base := Criteria{
+		Operacion:      "Venta",
+		TipoInmueble:   "Casa",
+		DormitoriosMin: intPtr(2),
+		PrecioMax:      floatPtr(100000),
+		Moneda:         "Pesos",
+		Zona:           "Palermo",
+	}
+
+	clearedZona := MergeCriteria(base, Criteria{Clear: []string{"zona"}})
+	if clearedZona.Zona != "" {
+		t.Fatalf("expected zona cleared, got %q", clearedZona.Zona)
+	}
+	if clearedZona.Operacion != "Venta" || clearedZona.TipoInmueble != "Casa" {
+		t.Fatalf("unexpected fields cleared: %+v", clearedZona)
+	}
+	if clearedZona.Clear != nil {
+		t.Fatalf("Clear should not propagate, got %v", clearedZona.Clear)
+	}
+
+	clearedAll := MergeCriteria(base, Criteria{Clear: []string{"todos"}})
+	if !clearedAll.IsEmpty() {
+		t.Fatalf("expected empty criteria, got %+v", clearedAll)
+	}
+	if clearedAll.Clear != nil {
+		t.Fatalf("Clear should not propagate after reset, got %v", clearedAll.Clear)
+	}
+
+	invalidClear := MergeCriteria(base, Criteria{Clear: []string{"foo", "ZONA", "  TipoInmueble  "}})
+	if invalidClear.Zona != "" || invalidClear.TipoInmueble != "" {
+		t.Fatalf("expected zona and tipoInmueble cleared, got %+v", invalidClear)
+	}
+	if invalidClear.Operacion != "Venta" {
+		t.Fatalf("operacion should survive invalid clear: %+v", invalidClear)
+	}
+}
+
+func TestSearchZones(t *testing.T) {
+	cases := []struct {
+		name string
+		zona string
+		want []string
+	}{
+		{name: "empty", zona: "", want: []string{""}},
+		{
+			name: "city and province",
+			zona: "Resistencia Chaco",
+			want: []string{"Resistencia Chaco", "Resistencia", "Chaco", ""},
+		},
+		{name: "single token", zona: "Centro", want: []string{"Centro", ""}},
+		{name: "short tokens ignored", zona: "la de el", want: []string{"la de el", ""}},
+		{
+			name: "dedupe and separators",
+			zona: "Resistencia, Chaco;Resistencia",
+			want: []string{"Resistencia, Chaco;Resistencia", "Resistencia", "Chaco", ""},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SearchZones(tc.zona)
+			if len(got) != len(tc.want) {
+				t.Fatalf("SearchZones(%q) = %v, want %v", tc.zona, got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("SearchZones(%q)[%d] = %q, want %q", tc.zona, i, got[i], tc.want[i])
+				}
+			}
+		})
 	}
 }

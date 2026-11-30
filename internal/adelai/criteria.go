@@ -20,6 +20,9 @@ type Criteria struct {
 	PrecioMax      *float64 `json:"precioMax,omitempty"`
 	Moneda         string   `json:"moneda,omitempty"`
 	Zona           string   `json:"zona,omitempty"`
+	// Clear es una instrucción transitoria para limpiar campos; no debe
+	// persistirse en metadata.criterios.
+	Clear []string `json:"clear,omitempty"`
 }
 
 // PendingConfirmation es una pregunta en espera de un "sí"/"no" del cliente.
@@ -167,11 +170,30 @@ func SeedCriteriaFromPreferences(prefs []store.Preference) Criteria {
 	return criteria
 }
 
-// MergeCriteria sobrescribe los campos no cero de patch sobre base. Los
-// punteros se copian por valor para que los resultados no compartan memoria
-// con los argumentos.
+// MergeCriteria sobrescribe los campos no cero de patch sobre base. Antes del
+// overlay procesa patch.Clear para permitir limpiar criterios individualmente
+// o todos juntos. Los punteros se copian por valor para que los resultados no
+// compartan memoria con los argumentos.
 func MergeCriteria(base, patch Criteria) Criteria {
 	merged := cloneCriteria(base)
+	for _, field := range patch.Clear {
+		switch enumKey(field) {
+		case "operacion":
+			merged.Operacion = ""
+		case "tipoinmueble":
+			merged.TipoInmueble = ""
+		case "dormitoriosmin":
+			merged.DormitoriosMin = nil
+		case "preciomax":
+			merged.PrecioMax = nil
+		case "moneda":
+			merged.Moneda = ""
+		case "zona":
+			merged.Zona = ""
+		case "todos", "todo", "all", "reset", "criterios":
+			return Criteria{}
+		}
+	}
 	if patch.Operacion != "" {
 		merged.Operacion = patch.Operacion
 	}
@@ -192,6 +214,7 @@ func MergeCriteria(base, patch Criteria) Criteria {
 		value := *patch.PrecioMax
 		merged.PrecioMax = &value
 	}
+	merged.Clear = nil
 	return merged
 }
 
@@ -205,7 +228,17 @@ func cloneCriteria(c Criteria) Criteria {
 		value := *c.PrecioMax
 		clone.PrecioMax = &value
 	}
+	if len(c.Clear) > 0 {
+		clone.Clear = append([]string(nil), c.Clear...)
+	}
 	return clone
+}
+
+// IsEmpty indica si todos los campos de criterios están en su valor cero.
+// Criteria contiene un slice, por lo que no se puede comparar con ==.
+func (c Criteria) IsEmpty() bool {
+	return c.Operacion == "" && c.TipoInmueble == "" && c.DormitoriosMin == nil &&
+		c.PrecioMax == nil && c.Moneda == "" && c.Zona == "" && len(c.Clear) == 0
 }
 
 // Estos alias son una copia de los slugs aceptados por el sitio público en
@@ -273,7 +306,39 @@ func NormalizeCriteria(c Criteria) (Criteria, error) {
 			return Criteria{}, err
 		}
 	}
+	normalized.Clear = nil
 	return normalized, nil
+}
+
+// SearchZones devuelve las variantes de búsqueda para una zona libre
+// ("Resistencia Chaco" → "Resistencia Chaco", "Resistencia", "Chaco", "").
+// La primera es la zona tal cual; luego los tokens de longitud >= 3
+// separados por coma, espacio, tab o punto y coma; por último la cadena vacía
+// (sin zona). Ignora tokens repetidos y no incluye dos veces la cadena vacía.
+func SearchZones(zona string) []string {
+	trimmed := strings.TrimSpace(zona)
+	seen := map[string]struct{}{}
+	result := []string{}
+	if trimmed != "" {
+		result = append(result, trimmed)
+		seen[enumKey(trimmed)] = struct{}{}
+	}
+	tokens := strings.FieldsFunc(trimmed, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == ';'
+	})
+	for _, token := range tokens {
+		if len([]rune(token)) < 3 {
+			continue
+		}
+		key := enumKey(token)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		result = append(result, token)
+	}
+	result = append(result, "")
+	return result
 }
 
 func normalizeEnum(field, value string, lookup map[string]string) (string, error) {

@@ -60,6 +60,7 @@ type PropertyFilter struct {
 	MaxTotalArea   *float64
 	City           string
 	Neighborhood   string
+	Location       string
 	Query          string
 	AgentID        string
 	IncludeDeleted bool
@@ -183,6 +184,10 @@ func (s *Store) ListProperties(ctx context.Context, f PropertyFilter) ([]Propert
 	}
 	if f.Neighborhood != "" {
 		add("i.barrio ILIKE $%d", "%"+f.Neighborhood+"%")
+	}
+	if f.Location != "" {
+		args = append(args, "%"+f.Location+"%")
+		where = append(where, fmt.Sprintf("(i.ciudad ILIKE $%d OR i.barrio ILIKE $%d)", len(args), len(args)))
 	}
 	if f.Query != "" {
 		term := "%" + f.Query + "%"

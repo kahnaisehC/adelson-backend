@@ -132,22 +132,30 @@ func searchPropertiesTool(ctx context.Context, tc *toolContext, args json.RawMes
 		return nil, errors.New("catálogo de inmuebles no disponible")
 	}
 
-	filter := store.PropertyFilter{
+	baseFilter := store.PropertyFilter{
 		Operation:      criteria.Operacion,
 		PropertyType:   criteria.TipoInmueble,
 		Status:         "Disponible",
 		Currency:       criteria.Moneda,
 		MaxPrice:       criteria.PrecioMax,
 		MinBedrooms:    criteria.DormitoriosMin,
-		City:           criteria.Zona,
 		IncludeDeleted: false,
 		Page:           1,
 		PageSize:       20,
 	}
-	properties, _, err := tc.finder.ListProperties(ctx, filter)
-	if err != nil {
-		return nil, fmt.Errorf("buscar propiedades: %w", err)
+	var properties []store.Property
+	for _, zonaCandidata := range SearchZones(criteria.Zona) {
+		filter := baseFilter
+		filter.Location = zonaCandidata
+		properties, _, err = tc.finder.ListProperties(ctx, filter)
+		if err != nil {
+			return nil, fmt.Errorf("buscar propiedades: %w", err)
+		}
+		if len(properties) > 0 {
+			break
+		}
 	}
+	sinResultados := len(properties) == 0
 	// Los criterios inferidos para la búsqueda también pasan a ser estado de
 	// la conversación, pero nunca se persisten como preferencia.
 	tc.output.Criteria = criteria
@@ -174,7 +182,7 @@ func searchPropertiesTool(ctx context.Context, tc *toolContext, args json.RawMes
 		summaries = append(summaries, summary)
 	}
 	tc.output.Recomendados = ids
-	return map[string]any{"output": summaries, "ids": ids}, nil
+	return map[string]any{"output": summaries, "ids": ids, "sinResultados": sinResultados}, nil
 }
 
 // propertyPath usa una ruta relativa: la base pública del frontend depende del
