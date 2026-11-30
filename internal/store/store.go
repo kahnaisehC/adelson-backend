@@ -917,6 +917,22 @@ func (s *Store) UpdateClient(ctx context.Context, id string, fields map[string]i
 	return s.GetClient(ctx, id)
 }
 
+// SetNotificationConsent actualiza el consentimiento de notificaciones del
+// cliente. Lo usa el comando /cancelar del canal de chat.
+func (s *Store) SetNotificationConsent(ctx context.Context, clientID string, enabled bool) error {
+	if s.DB == nil {
+		return errors.New("database is not configured")
+	}
+	result, err := s.DB.ExecContext(ctx, `UPDATE clientes SET consentimiento_notificaciones = $2 WHERE id = $1`, clientID, enabled)
+	if err != nil {
+		return fmt.Errorf("set notification consent: %w", err)
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 type Preference struct {
 	ID            string    `json:"id"`
 	ClientID      string    `json:"clienteId"`

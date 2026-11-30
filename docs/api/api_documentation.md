@@ -670,6 +670,15 @@ El `POST` debe:
 
 Un mensaje repetido del proveedor (mismo `update_id`) no debe crear otra sesión, consulta ni respuesta.
 
+> **Nota (AdelAI):** los mensajes con `remitenteTipo: "ia"` escritos por AdelAI
+> incluyen en `metadata` los campos `criterios`, `propiedadesRecomendadas` y
+> `pendienteConfirmacion`. Esos criterios son **estado conversacional** (anclado
+> al último mensaje `ia` y con confirmación por TTL) y **no reemplazan** a
+> `preferencias_busquedas`, que sigue siendo la preferencia persistida del
+> cliente. `GET /clientes/{clienteId}/recomendaciones` y
+> `POST /interno/jobs/matching` permanecen como `501 NOT_IMPLEMENTED`: las
+> recomendaciones proactivas no son parte de esta fase.
+
 #### WhatsApp (legacy)
 
 Las rutas `/webhooks/whatsapp` (`GET`/`POST`) siguen en el repositorio por

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"adelson-backend/internal/adelai"
 	"adelson-backend/internal/config"
 	"adelson-backend/internal/geocoding"
 	"adelson-backend/internal/storage"
@@ -30,6 +31,7 @@ type Server struct {
 	limiter        *attemptLimiter
 	accountLimiter *attemptLimiter
 	geocoder       addressGeocoder
+	responder      adelai.ChatResponder
 }
 
 type contextKey string
@@ -53,6 +55,7 @@ func New(cfg config.Config, db *store.Store, logger *slog.Logger) http.Handler {
 	if err != nil {
 		logger.Error("configure r2", "error", err)
 	}
+	responder := adelai.NewResponder(cfg, db, logger)
 	s := &Server{
 		config:         cfg,
 		store:          db,
@@ -61,6 +64,7 @@ func New(cfg config.Config, db *store.Store, logger *slog.Logger) http.Handler {
 		limiter:        newAttemptLimiter(5, 15*time.Minute),
 		accountLimiter: newAttemptLimiter(10, 15*time.Minute),
 		geocoder:       geocoding.New(cfg.GeocoderContact, cfg.GeocoderTimeout),
+		responder:      responder,
 	}
 	mux := http.NewServeMux()
 

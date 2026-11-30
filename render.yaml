@@ -20,6 +20,17 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # AdelAI: sin GEMINI_API_KEY el responder hace fallback a echo.
+      - key: AI_PROVIDER
+        value: "gemini"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: "gemini-2.5-flash"
+      - key: AI_TIMEOUT_SECONDS
+        value: "10"
+      - key: AI_MAX_HISTORY
+        value: "12"
       - key: COOKIE_SECURE
         value: "true"
       - key: ALLOWED_ORIGINS

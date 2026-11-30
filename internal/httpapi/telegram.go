@@ -111,30 +111,53 @@ type telegramSendMessage struct {
 	Text   string `json:"text"`
 }
 
+type telegramChatAction struct {
+	ChatID string `json:"chat_id"`
+	Action string `json:"action"`
+}
+
 type telegramResponse struct {
 	OK          bool   `json:"ok"`
 	Description string `json:"description"`
+	Result      struct {
+		MessageID int64 `json:"message_id"`
+	} `json:"result"`
 }
 
-func (p *telegramProvider) Reply(to, text string) error {
-	if p.botToken == "" {
-		return fmt.Errorf("telegram provider is not configured")
-	}
-	body, err := json.Marshal(telegramSendMessage{ChatID: to, Text: text})
+func (p *telegramProvider) Reply(to, text string) (string, error) {
+	tr, err := p.call("sendMessage", telegramSendMessage{ChatID: to, Text: text})
 	if err != nil {
-		return fmt.Errorf("marshal telegram reply: %w", err)
+		return "", err
+	}
+	return strconv.FormatInt(tr.Result.MessageID, 10), nil
+}
+
+// Typing envía sendChatAction(typing); es mejor esfuerzo y sus errores se ignoran
+// en el pipeline del webhook.
+func (p *telegramProvider) Typing(to string) error {
+	_, err := p.call("sendChatAction", telegramChatAction{ChatID: to, Action: "typing"})
+	return err
+}
+
+func (p *telegramProvider) call(method string, payload interface{}) (telegramResponse, error) {
+	if p.botToken == "" {
+		return telegramResponse{}, fmt.Errorf("telegram provider is not configured")
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return telegramResponse{}, fmt.Errorf("marshal telegram payload: %w", err)
 	}
 
-	url := p.baseURL + "/bot" + p.botToken + "/sendMessage"
+	url := p.baseURL + "/bot" + p.botToken + "/" + method
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build telegram request: %w", err)
+		return telegramResponse{}, fmt.Errorf("build telegram request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("send telegram reply: %w", err)
+		return telegramResponse{}, fmt.Errorf("send telegram request: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -142,23 +165,35 @@ func (p *telegramProvider) Reply(to, text string) error {
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return fmt.Errorf("read telegram response: %w", err)
+		return telegramResponse{}, fmt.Errorf("read telegram response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("telegram returned HTTP %d: %s", resp.StatusCode, string(respBody))
+		return telegramResponse{}, fmt.Errorf("telegram returned HTTP %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	var tr telegramResponse
 	if err := json.Unmarshal(respBody, &tr); err != nil {
-		return fmt.Errorf("decode telegram response: %w", err)
+		if method != "sendChatAction" {
+			return telegramResponse{}, fmt.Errorf("decode telegram response: %w", err)
+		}
+		// sendChatAction devuelve "result": true (bool), no un objeto con
+		// message_id: sólo nos interesa el flag ok.
+		var ack struct {
+			OK          bool   `json:"ok"`
+			Description string `json:"description"`
+		}
+		if err := json.Unmarshal(respBody, &ack); err != nil {
+			return telegramResponse{}, fmt.Errorf("decode telegram response: %w", err)
+		}
+		tr.OK, tr.Description = ack.OK, ack.Description
 	}
 	if !tr.OK {
 		if tr.Description != "" {
-			return fmt.Errorf("telegram error: %s", tr.Description)
+			return telegramResponse{}, fmt.Errorf("telegram error: %s", tr.Description)
 		}
-		return fmt.Errorf("telegram returned ok=false")
+		return telegramResponse{}, fmt.Errorf("telegram returned ok=false")
 	}
-	return nil
+	return tr, nil
 }
 
 // compile-time guard: telegramProvider implements ChatProvider.

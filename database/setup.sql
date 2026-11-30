@@ -7,7 +7,7 @@ CREATE TYPE estado_lead_enum AS ENUM ('Nuevo', 'Contactado', 'En Negociación', 
 CREATE TYPE tipo_cliente_enum AS ENUM ('Buscando Alquiler', 'Buscando Comprar', 'Propietario');
 CREATE TYPE rol_usuario_enum AS ENUM ('Administrador', 'Agente');
 CREATE TYPE estado_operativo_enum AS ENUM ('Activo', 'Inactivo', 'Suspendido');
-CREATE TYPE canal_origen_enum AS ENUM ('WhatsApp', 'Portal Web', 'Manual');
+CREATE TYPE canal_origen_enum AS ENUM ('WhatsApp', 'Portal Web', 'Manual', 'Telegram');
 CREATE TYPE estado_seguimiento_enum AS ENUM ('Pendiente', 'Contactado', 'Visita Agendada', 'Descartado', 'Cerrado');
 CREATE TYPE estado_sesion_enum AS ENUM ('Atendida por IA', 'Esperando Humano', 'Atendida por Humano', 'Cerrada');
 
